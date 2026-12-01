@@ -42,3 +42,13 @@ output "ami_id" {
   description = "ID of the custom enpm818n-ecommerce-ami used by the launch template"
   value       = data.aws_ami.ecommerce.id
 }
+
+output "waf_web_acl_arn" {
+  description = "ARN of the WAF web ACL fronting the ALB"
+  value       = aws_wafv2_web_acl.alb.arn
+}
+
+output "acm_certificate_arn" {
+  description = "ACM cert ARN (null until enable_https=true) — hand to Phase 3 CloudFront"
+  value       = var.enable_https ? aws_acm_certificate_validation.main[0].certificate_arn : null
+}

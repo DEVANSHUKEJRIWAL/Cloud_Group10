@@ -81,3 +81,39 @@ variable "multi_az" {
   type        = bool
   default     = false
 }
+
+# ---- Phase 2: Securing the Application ----
+
+# ponytail: HTTPS stays off until the .click domain is registered in the shared
+# account and its Route 53 zone id is known. Flip true + set the 3 vars below, then apply.
+variable "enable_https" {
+  description = "Create ACM cert + 443 HTTPS listener and redirect 80->443. Requires a registered domain + route53_zone_id."
+  type        = bool
+  default     = false
+}
+
+variable "public_hostname" {
+  description = "Public hostname served over HTTPS (ALB in Phase 2, CloudFront in Phase 3). Only used when enable_https=true."
+  type        = string
+  default     = ""
+}
+
+variable "origin_hostname" {
+  description = "Origin hostname for the ALB, added as a cert SAN for Phase 3. Only used when enable_https=true."
+  type        = string
+  default     = ""
+}
+
+variable "route53_zone_id" {
+  description = "Route 53 hosted zone id for ACM DNS validation. Only used when enable_https=true."
+  type        = string
+  default     = ""
+}
+
+# ponytail: enforcing SSL breaks the app unless the AMI already has the SSL-enabled
+# connect.php + CA bundle. Rebuild the AMI first, then flip this true.
+variable "enforce_db_ssl" {
+  description = "Set require_secure_transport=1 on RDS so only SSL connections are accepted."
+  type        = bool
+  default     = false
+}

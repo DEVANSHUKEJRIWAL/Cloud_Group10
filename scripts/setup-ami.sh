@@ -36,6 +36,10 @@ rm -rf /var/www/html/.git
 
 echo "=== [5/7] Updating /var/www/html/includes/connect.php for external RDS config ==="
 mkdir -p /etc/enpm818n
+
+# Phase 2: bake the RDS CA bundle in so connect.php can open an SSL connection to RDS
+curl -fsSL https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem -o /etc/enpm818n/rds-ca.pem
+chmod 0644 /etc/enpm818n/rds-ca.pem
 cat > /etc/enpm818n/db.env <<'EOF'
 DB_HOST=localhost
 DB_USER=root
@@ -54,9 +58,16 @@ $db_user = $cfg['DB_USER'] ?? (getenv('DB_USER') ?: 'root');
 $db_pass = $cfg['DB_PASS'] ?? (getenv('DB_PASS') ?: '');
 $db_name = $cfg['DB_NAME'] ?? (getenv('DB_NAME') ?: 'ecommerce_1');
 
-$con = new mysqli($db_host, $db_user, $db_pass, $db_name);
-if ($con->connect_error) {
-    die("Database connection failed: " . $con->connect_error);
+$con = mysqli_init();
+$ca = '/etc/enpm818n/rds-ca.pem';
+$flags = 0;
+if (file_exists($ca)) {
+    mysqli_ssl_set($con, NULL, NULL, $ca, NULL, NULL);
+    $flags = MYSQLI_CLIENT_SSL;
+}
+mysqli_real_connect($con, $db_host, $db_user, $db_pass, $db_name, 3306, NULL, $flags);
+if (mysqli_connect_errno()) {
+    die("Database connection failed: " . mysqli_connect_error());
 }
 ?>
 EOF

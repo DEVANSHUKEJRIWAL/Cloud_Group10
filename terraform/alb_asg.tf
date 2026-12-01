@@ -52,13 +52,47 @@ resource "aws_lb_listener" "http" {
   port              = 80
   protocol          = "HTTP"
 
+  # When HTTPS is on, 80 redirects to 443; otherwise it forwards (Phase 1 behavior).
+  dynamic "default_action" {
+    for_each = var.enable_https ? [1] : []
+    content {
+      type = "redirect"
+      redirect {
+        port        = "443"
+        protocol    = "HTTPS"
+        status_code = "HTTP_301"
+      }
+    }
+  }
+
+  dynamic "default_action" {
+    for_each = var.enable_https ? [] : [1]
+    content {
+      type             = "forward"
+      target_group_arn = aws_lb_target_group.tg.arn
+    }
+  }
+
+  tags = {
+    Name = "enpm818n-alb-http-listener"
+  }
+}
+
+resource "aws_lb_listener" "https" {
+  count             = var.enable_https ? 1 : 0
+  load_balancer_arn = aws_lb.alb.arn
+  port              = 443
+  protocol          = "HTTPS"
+  ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+  certificate_arn   = aws_acm_certificate_validation.main[0].certificate_arn
+
   default_action {
     type             = "forward"
     target_group_arn = aws_lb_target_group.tg.arn
   }
 
   tags = {
-    Name = "enpm818n-alb-http-listener"
+    Name = "enpm818n-alb-https-listener"
   }
 }
 
@@ -69,7 +103,7 @@ resource "aws_launch_template" "ec2" {
   key_name      = var.key_name != "" ? var.key_name : null
 
   iam_instance_profile {
-    name = var.instance_profile_name
+    name = aws_iam_instance_profile.ec2_cw.name
   }
 
   network_interfaces {
