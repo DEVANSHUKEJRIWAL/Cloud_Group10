@@ -1,17 +1,3 @@
-resource "aws_kms_key" "rds" {
-  description         = "enpm818n RDS at-rest encryption key"
-  enable_key_rotation = true
-
-  tags = {
-    Name = "enpm818n-rds-kms"
-  }
-}
-
-resource "aws_kms_alias" "rds" {
-  name          = "alias/enpm818n-rds"
-  target_key_id = aws_kms_key.rds.key_id
-}
-
 # Phase 2: enforce SSL in transit to the DB. The parameter only appears when
 # enforce_db_ssl=true, so the group is safe to attach now and flip on after the AMI
 # is rebuilt with the SSL-enabled connect.php.
@@ -59,8 +45,7 @@ resource "aws_db_instance" "rds" {
   backup_retention_period = 1
   skip_final_snapshot     = true
   deletion_protection     = false
-  storage_encrypted       = true
-  kms_key_id              = aws_kms_key.rds.arn
+  # At-rest KMS encryption lives on the phase1 branch (storage_encrypted). Phase 2 = in-transit only.
 
   tags = {
     Name = "enpm818n-rds"

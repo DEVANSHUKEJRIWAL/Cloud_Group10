@@ -29,6 +29,14 @@ resource "aws_wafv2_web_acl" "alb" {
       managed_rule_group_statement {
         name        = "AWSManagedRulesCommonRuleSet" # includes XSS protections
         vendor_name = "AWS"
+        # SizeRestrictions_BODY blocks request bodies >8KB and can 403 admin image uploads.
+        # TEST uploads after deploy; if blocked, uncomment to stop blocking on size only:
+        # rule_action_override {
+        #   name = "SizeRestrictions_BODY"
+        #   action_to_use {
+        #     count {}
+        #   }
+        # }
       }
     }
     visibility_config {
@@ -68,7 +76,11 @@ resource "aws_wafv2_web_acl" "alb" {
     statement {
       rate_based_statement {
         limit              = 2000
-        aggregate_key_type = "IP"
+        aggregate_key_type = "FORWARDED_IP" # count per real client IP, not the CloudFront edge IP
+        forwarded_ip_config {
+          header_name       = "X-Forwarded-For"
+          fallback_behavior = "MATCH"
+        }
       }
     }
     visibility_config {

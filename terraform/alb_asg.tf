@@ -103,7 +103,7 @@ resource "aws_launch_template" "ec2" {
   key_name      = var.key_name != "" ? var.key_name : null
 
   iam_instance_profile {
-    name = aws_iam_instance_profile.ec2_cw.name
+    name = var.instance_profile_name
   }
 
   network_interfaces {

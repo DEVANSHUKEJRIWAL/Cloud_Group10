@@ -17,14 +17,16 @@ hyphens only.
 
 | Item | File(s) | On `terraform apply` |
 |---|---|---|
-| WAF: managed (Common + SQLi) + custom rate rule | `terraform/waf.tf` | **Live now** |
+| WAF: managed (Common + SQLi) + custom rate rule (`FORWARDED_IP`) | `terraform/waf.tf` | **Live now** |
 | WAF logging → `aws-waf-logs-enpm818n` | `terraform/waf.tf` | **Live now** |
 | ACM cert (public + origin SANs) | `terraform/acm.tf` | **Gated** — `enable_https` |
 | 443 HTTPS listener + 80→443 redirect | `terraform/alb_asg.tf` | **Gated** — `enable_https` |
 | RDS SSL param group (`require_secure_transport`) | `terraform/rds.tf` | **Gated** — `enforce_db_ssl` |
 | CA bundle + SSL `connect.php` | `scripts/setup-ami.sh` | Takes effect on next **AMI rebuild** (SSL is opportunistic, safe before enforcement) |
-| *(Phase 1 gap)* RDS KMS at rest | `terraform/rds.tf` | **Live now** (forces RDS recreate) |
-| *(Phase 1 gap)* CloudWatch IAM instance profile | `terraform/iam.tf` | **Live now** |
+
+> **Scope note:** RDS **at-rest KMS** encryption and the **CloudWatch IAM instance profile** are owned by
+> the `phase1` branch (the Phase 1 owner implemented both). They were removed from `phase-2` to avoid
+> duplicate/conflicting resources. Phase 2 = **in-transit** security only (WAF, HTTPS, DB SSL).
 
 ### Two feature flags (default **off** so `apply` is safe today)
 
@@ -43,10 +45,11 @@ hyphens only.
   ```
 
 ### Apply-time notes
-- **RDS is replaced** (KMS can't be added in place) — safe pre-demo; identifier/endpoint unchanged.
-- **IAM `EntityAlreadyExists`?** The profile was made by hand — import it instead:
-  `terraform import aws_iam_role.ec2_cw enpm818n-ec2-cw-role` and
-  `terraform import aws_iam_instance_profile.ec2_cw enpm818n-ec2-cw-profile`.
+- **Merge order `phase1 → phase-2 → phase-3`.** At-rest KMS + the IAM profile come from `phase1`;
+  `phase-2` no longer touches them, so there are no duplicate-resource conflicts.
+- **WAF rate rule uses `FORWARDED_IP`** (`X-Forwarded-For`) so it counts real client IPs behind CloudFront.
+- **`SizeRestrictions_BODY`** (Common rule set) blocks bodies >8 KB — **test admin image uploads** after
+  deploy; if they 403, uncomment the `rule_action_override` in `waf.tf` to set that sub-rule to `count`.
 - **WAF logging** uses a CloudWatch log-resource-policy; adjust if your provider version complains.
 - Not yet `terraform validate`'d against AWS — run `terraform plan` before `apply`.
 
