@@ -15,6 +15,9 @@
 #     |-- logs -> private S3 bucket (enpm818n-cloudtrail-<acct>)
 #     `-- logs -> CloudWatch Logs -> metric filter -> enpm818n-security-events alarm
 #
+#   AWS Budgets (enpm818n-monthly-budget)
+#     `-- email to alert_email at 80% actual and 100% forecasted monthly spend
+#
 # Everything here is gated by enable_monitoring (default false), same pattern as
 # Phase 2's enable_https and Phase 3's enable_cdn, so a normal `terraform apply`
 # stays unchanged until the deployer turns it on.
@@ -26,7 +29,7 @@
 # ---------------------------------------------------------------- variables --
 
 variable "enable_monitoring" {
-  description = "Create the Phase 4 CloudWatch dashboard, CloudTrail trail, its S3 bucket and log group, and the security events alarm."
+  description = "Create the Phase 4 CloudWatch dashboard, CloudTrail trail, its S3 bucket and log group, the security events alarm and the monthly budget."
   type        = bool
   default     = false
 }
@@ -35,6 +38,12 @@ variable "cloudtrail_retention_days" {
   description = "How long CloudTrail logs are kept in S3 and CloudWatch Logs. Short on purpose to keep storage cost near $0."
   type        = number
   default     = 30
+}
+
+variable "budget_limit_usd" {
+  description = "Monthly cost limit for enpm818n-monthly-budget, in USD. Alerts go to alert_email (shared with Phase 3)."
+  type        = number
+  default     = 25
 }
 
 variable "security_events_threshold" {
@@ -317,6 +326,42 @@ resource "aws_cloudwatch_metric_alarm" "security_events" {
 
   tags = {
     Name = "enpm818n-security-events"
+  }
+}
+
+# ------------------------------------------------------------------- budget --
+# Spec: "Use AWS Cost Explorer to analyze expenses." Budgets is the alerting side of
+# that: one email when real spend passes 80% of the limit, another as soon as AWS
+# forecasts the month will go over. Budgets itself is free (no budget actions used).
+# No email = budget is still created and visible in the console, just without alerts.
+
+resource "aws_budgets_budget" "monthly" {
+  count        = local.monitoring_count
+  name         = "enpm818n-monthly-budget"
+  budget_type  = "COST"
+  limit_amount = format("%.1f", var.budget_limit_usd)
+  limit_unit   = "USD"
+  time_unit    = "MONTHLY"
+
+  dynamic "notification" {
+    for_each = [
+      for n in [
+        { type = "ACTUAL", threshold = 80 },
+        { type = "FORECASTED", threshold = 100 },
+      ] : n if var.alert_email != ""
+    ]
+
+    content {
+      comparison_operator        = "GREATER_THAN"
+      threshold                  = notification.value.threshold
+      threshold_type             = "PERCENTAGE"
+      notification_type          = notification.value.type
+      subscriber_email_addresses = [var.alert_email]
+    }
+  }
+
+  tags = {
+    Name = "enpm818n-monthly-budget"
   }
 }
 
@@ -640,6 +685,11 @@ output "cloudtrail_name" {
 output "cloudtrail_bucket_name" {
   description = "S3 bucket holding CloudTrail log files (AWSLogs/<acct>/CloudTrail/...)"
   value       = var.enable_monitoring ? aws_s3_bucket.cloudtrail[0].bucket : null
+}
+
+output "budget_name" {
+  description = "AWS Budgets monthly cost budget (alerts to alert_email)"
+  value       = var.enable_monitoring ? aws_budgets_budget.monthly[0].name : null
 }
 
 output "phase4_alarm_names" {
