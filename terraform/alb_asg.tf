@@ -118,6 +118,10 @@ resource "aws_launch_template" "ec2" {
     instance_metadata_tags      = "enabled"
   }
 
+  monitoring {
+    enabled = true
+  }
+
   user_data = base64encode(<<-EOF
     #!/usr/bin/env bash
     set -euo pipefail
